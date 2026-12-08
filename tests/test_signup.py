@@ -1,23 +1,24 @@
-"""Tests for the public sign-up page (no admin key used here: it's public)."""
+"""Tests for the public (email) sign-up page. No admin key is used here: it's public."""
 import pytest
 from fastapi.testclient import TestClient
 
 from app import main, store
 from app.messaging import ConsoleSender
-from app.signup import SIGNUPS_PER_IP_PER_HOUR, RateLimiter, normalize_us_phone
+from app.signup import SIGNUPS_PER_IP_PER_HOUR, RateLimiter, normalize_email, normalize_us_phone
 
 GOOD = {
-    "name": "Ada", "phone": "(202) 555-0180", "goal": "muscle", "level": "beginner",
+    "name": "Ada", "email": " Ada@Example.com ", "goal": "muscle", "level": "beginner",
     "minutes_available": "30", "vegetarian": "yes", "consent": "yes", "age_confirm": "yes",
 }
 E164 = "+12025550180"
+EMAIL = "ada@example.com"
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "DB_PATH", str(tmp_path / "signup.db"))
     fake = ConsoleSender()
-    monkeypatch.setattr(main, "sender", fake)
+    monkeypatch.setattr(main, "email_sender", fake)
     c = TestClient(main.app)
     c.fake_sender = fake
     return c
@@ -33,31 +34,37 @@ def test_bad_phones_rejected(raw):
     assert normalize_us_phone(raw) is None
 
 
+@pytest.mark.parametrize("raw", ["", "ada", "ada@", "@x.com", "a b@x.com", "a@x"])
+def test_bad_emails_rejected(raw):
+    assert normalize_email(raw) is None
+
+
 def test_form_page_loads_with_consent_text(client):
     r = client.get("/")
     assert r.status_code == 200
-    assert "STOP" in r.text and "not medical advice" in r.text and "Not an official" in r.text
+    assert "unsubscribe" in r.text and "not medical advice" in r.text and "Not an official" in r.text
     assert client.get("/static/style.css").status_code == 200
 
 
 def test_good_signup_saves_profile_and_texts_once(client):
     r = client.post("/signup", data=GOOD)
-    assert r.status_code == 200 and "Reply YES" in r.text
-    s = store.get(E164)
+    assert r.status_code == 200 and "confirmation link" in r.text
+    s = store.get(EMAIL)
     assert s.name == "Ada" and s.goal == "muscle" and s.vegetarian and s.opted_in is False
-    assert [m.to for m in client.fake_sender.sent] == [E164]
+    assert [m.to for m in client.fake_sender.sent] == [EMAIL]
+    assert "/email/confirm?t=" in client.fake_sender.sent[0].body
 
 
 @pytest.mark.parametrize("missing", ["consent", "age_confirm"])
 def test_consent_and_age_required(client, missing):
     data = {k: v for k, v in GOOD.items() if k != missing}
     assert client.post("/signup", data=data).status_code == 400
-    assert store.get(E164) is None and client.fake_sender.sent == []
+    assert store.get(EMAIL) is None and client.fake_sender.sent == []
 
 
-def test_bad_phone_shows_error(client):
-    r = client.post("/signup", data={**GOOD, "phone": "12345"})
-    assert r.status_code == 400 and "valid 10-digit" in r.text
+def test_bad_email_shows_error(client):
+    r = client.post("/signup", data={**GOOD, "email": "not-an-email"})
+    assert r.status_code == 400 and "valid email" in r.text
 
 
 def test_made_up_goal_rejected(client):
@@ -67,7 +74,7 @@ def test_made_up_goal_rejected(client):
 def test_honeypot_pretends_success_but_does_nothing(client):
     r = client.post("/signup", data={**GOOD, "website": "http://spam.example"})
     assert r.status_code == 200
-    assert store.get(E164) is None and client.fake_sender.sent == []
+    assert store.get(EMAIL) is None and client.fake_sender.sent == []
 
 
 def test_repeat_signup_does_not_spam_the_number(client):
@@ -80,14 +87,14 @@ def test_public_form_cannot_change_existing_profile(client):
     client.post("/signup", data=GOOD)
     r = client.post("/signup", data={**GOOD, "name": "Mallory", "goal": "fat-loss"})
     assert r.status_code == 200  # same message, so it doesn't reveal the number exists
-    s = store.get(E164)
+    s = store.get(EMAIL)
     assert s.name == "Ada" and s.goal == "muscle"
 
 
 def test_per_ip_rate_limit(client):
     for i in range(SIGNUPS_PER_IP_PER_HOUR):
-        assert client.post("/signup", data={**GOOD, "phone": f"202555{1000 + i}"}).status_code == 200
-    assert client.post("/signup", data={**GOOD, "phone": "2025559999"}).status_code == 429
+        assert client.post("/signup", data={**GOOD, "email": f"user{i}@example.com"}).status_code == 200
+    assert client.post("/signup", data={**GOOD, "email": "extra@example.com"}).status_code == 429
 
 
 def test_rate_limiter_window_expires():

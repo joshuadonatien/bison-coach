@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Bison Coach – {{title}}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Bison Coach</h1>
+  </header>
+  <main>
+    <!-- Opening this page changes nothing; only pressing the button does. -->
+    <form class="card" method="post" action="{{action}}">
+      <h2>{{title}}</h2>
+      <p>{{message}}</p>
+      <input type="hidden" name="t" value="{{token}}">
+      <button type="submit">{{button}}</button>
+    </form>
+    <footer class="fine">A Howard University student class project. Not an official university service.</footer>
+  </main>
+</body>
+</html>

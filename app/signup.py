@@ -66,3 +66,23 @@ def result_page(title: str, message: str) -> str:
         .replace("{{title}}", escape(title))
         .replace("{{message}}", escape(message))
     )
+
+
+def action_page(title: str, message: str, action: str, token: str, button: str) -> str:
+    """Page with one button that POSTs `token` to `action` (used by email links)."""
+    page = (STATIC / "action.html").read_text()
+    for name, value in (("title", title), ("message", message), ("action", action),
+                        ("token", token), ("button", button)):
+        page = page.replace("{{" + name + "}}", escape(value))
+    return page
+
+
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def normalize_email(raw: str) -> str | None:
+    """Trim and lowercase an email address; None if it doesn't look like one."""
+    email = (raw or "").strip().lower()
+    if len(email) > 254 or not EMAIL_RE.match(email):
+        return None
+    return email

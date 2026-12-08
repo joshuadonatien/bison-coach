@@ -9,15 +9,15 @@
 <body>
   <header>
     <h1>Bison Coach</h1>
-    <p>One text a day: a café meal pick and a Burr Gym workout. No app.</p>
+    <p>One email a day: a café meal pick and a Burr Gym workout. No app.</p>
   </header>
   <main>
     <form class="card" method="post" action="/signup">
       <label for="name">First name</label>
       <input id="name" name="name" type="text" maxlength="40" required autocomplete="given-name">
 
-      <label for="phone">Mobile number (US)</label>
-      <input id="phone" name="phone" type="tel" placeholder="(202) 555-0123" required autocomplete="tel">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" placeholder="you@bison.howard.edu" required autocomplete="email" maxlength="254">
 
       <label for="goal">Main goal</label>
       <select id="goal" name="goal">
@@ -54,17 +54,17 @@
 
       <label class="check">
         <input type="checkbox" name="consent" value="yes" required>
-        <span>I agree to receive up to 1 automated text per day from Bison Coach at the number
-        above. Msg &amp; data rates may apply. Reply STOP to cancel, HELP for help. I'll get a
-        text asking me to reply YES before anything else is sent.</span>
+        <span>I agree to receive up to 1 automated email per day from Bison Coach at the
+        address above. I'll get a confirmation email first, and nothing else is sent until I
+        click its link. Every email has an unsubscribe link.</span>
       </label>
 
       <button type="submit">Sign up</button>
 
       <p class="fine">Tips are general wellness suggestions, not medical advice. Talk to a
       health professional about medical or dietary needs.</p>
-      <p class="fine">What we store: your name, number, and the preferences above, plus which
-      tips you liked or swapped. It's only used to send your daily tip. Reply STOP any time.</p>
+      <p class="fine">What we store: your name, email, and the preferences above, plus which
+      tips you liked or swapped. It's only used to send your daily tip. Unsubscribe any time.</p>
     </form>
     <footer class="fine">A Howard University student class project. Not an official university service.</footer>
   </main>

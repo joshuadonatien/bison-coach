@@ -1,7 +1,7 @@
 # Bison Coach
 
-A zero-click fitness and nutrition assistant for Howard University students. It texts
-students what to eat at the campus café and which workout to do at Burr Gymnasium, with no
+A zero-click fitness and nutrition assistant for Howard University students. It emails
+(and, once Twilio is approved, texts) students what to eat at the campus café and which workout to do at Burr Gymnasium, with no
 app to open. (Working name. Sample data only until real menu and gym data is available.)
 
 ## Architecture
@@ -18,20 +18,23 @@ It gives general wellness suggestions, not medical advice.
 ```bash
 pip install -r requirements.txt
 pytest
-export ADMIN_API_KEY=pick-any-long-random-string
+export ADMIN_API_KEY=pick-any-long-random-string LINK_SECRET=another-long-random-string
 uvicorn app.main:app --reload
 ```
 
-Try it (without Twilio, each "SMS" is printed in the server console):
+Try it (without Brevo configured, each email is printed in the server console):
 
-1. Open http://localhost:8000/ and sign up with a test number like (202) 555-0123.
-   The console shows the "reply YES" text.
-2. Simulate the student's replies and the daily send:
+1. Open http://localhost:8000/ and sign up with an email address.
+2. The console shows the confirmation email with a `/email/confirm?t=...` link. Open it
+   and press the button.
+3. Send everyone their tip:
 
 ```bash
-curl -X POST localhost:8000/inbound --data-urlencode From=+12025550123 -d Body=YES   # simulate the reply (urlencode keeps the +)
-curl -X POST localhost:8000/send/+12025550123 -H "X-Admin-Key: $ADMIN_API_KEY"
+curl -X POST localhost:8000/send-daily -H "X-Admin-Key: $ADMIN_API_KEY"
 ```
+
+SMS students (added through the admin `/students` API) reply YES/STOP by text instead;
+simulate with `curl -X POST localhost:8000/inbound --data-urlencode From=+12025550123 -d Body=YES`.
 
 ## Configuration (environment variables)
 
@@ -41,6 +44,8 @@ values in your shell (the `.env` file is git-ignored).
 | Variable | Needed for | Notes |
 |---|---|---|
 | `ADMIN_API_KEY` | `/send`, `/send-daily` | Any long random string. Send it as header `X-Admin-Key`. Without it those endpoints refuse all requests. |
+| `BREVO_API_KEY`, `EMAIL_FROM` | Real email | Brevo API key and a sender address verified in Brevo. Without them, emails are printed to the console/logs. |
+| `LINK_SECRET` | Email links | Long random string that signs confirm/unsubscribe links. Required for email sign-ups. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | Real SMS | When the auth token is set, `/inbound` rejects requests without a valid Twilio signature. |
 | `PUBLIC_BASE_URL` | Real SMS behind ngrok/cloud | The public address Twilio calls, e.g. `https://abc123.ngrok.app`. Needed for signatures to match. |
 | `DATABASE_URL` | Cloud storage | Postgres connection string. If unset, a local SQLite file (`coach.db`) is used. Render's free tier wipes local files, so the cloud must use Postgres. |

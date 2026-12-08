@@ -1,18 +1,20 @@
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 Goal = Literal["general", "muscle", "fat-loss", "endurance"]
 Level = Literal["beginner", "intermediate"]
 
 
 class Student(BaseModel):
-    phone: str = Field(description="E.164 phone number, e.g. +12025550123")
+    # A student is reached by email OR text. Email-only for now while Twilio is pending.
+    phone: Optional[str] = Field(default=None, description="E.164 phone, e.g. +12025550123")
+    email: Optional[str] = None
     name: str = "Bison"
     goal: Goal = "general"
     level: Level = "beginner"
     vegetarian: bool = False
-    # False until the student texts YES back. We never send tips without that consent.
+    # False until the student confirms (replies YES by text, or clicks the email link). We never send tips without that consent.
     opted_in: bool = False
     minutes_available: int = 30
     liked: list[str] = []
@@ -25,6 +27,17 @@ class Student(BaseModel):
     # can't be used to text the same number over and over.
     confirm_sent_at: Optional[float] = None
 
+    @model_validator(mode="after")
+    def _needs_a_contact(self) -> "Student":
+        if not (self.email or self.phone):
+            raise ValueError("A student needs an email or a phone number")
+        return self
+
+    @property
+    def key(self) -> str:
+        """The ID we store them under: their email if they have one, else their phone."""
+        return self.email or self.phone
+
 
 class Recommendation(BaseModel):
     meal: str
@@ -34,5 +47,7 @@ class Recommendation(BaseModel):
 
 class Message(BaseModel):
     to: str
-    body: str
+    body: str  # plain text (SMS text, or the text version of an email)
+    subject: Optional[str] = None  # emails only
+    html: Optional[str] = None  # emails only
     meta: Optional[dict] = None

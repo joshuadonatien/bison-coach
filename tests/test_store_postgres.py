@@ -19,7 +19,7 @@ def postgres(monkeypatch):
     import psycopg
 
     with psycopg.connect(URL) as conn:
-        conn.execute("DROP TABLE IF EXISTS students")
+        conn.execute("DROP TABLE IF EXISTS profiles")
     monkeypatch.setenv("DATABASE_URL", URL)
 
 
@@ -43,9 +43,11 @@ def test_full_api_flow_on_postgres(monkeypatch):
     from app import main
     from app.messaging import ConsoleSender
 
-    monkeypatch.setattr(main, "sender", ConsoleSender())
+    from app.links import make_token
+
+    monkeypatch.setattr(main, "email_sender", ConsoleSender())
     c = TestClient(main.app)
-    c.post("/signup", data={"name": "Ada", "phone": "2025550193", "consent": "yes", "age_confirm": "yes"})
-    c.post("/inbound", data={"From": "+12025550193", "Body": "YES"})
+    c.post("/signup", data={"name": "Ada", "email": "ada@example.com", "consent": "yes", "age_confirm": "yes"})
+    c.post("/email/confirm", data={"t": make_token("confirm", "ada@example.com")})
     r = c.post("/send-daily", headers={"X-Admin-Key": "test-admin-key"})
     assert r.json() == {"sent": 1, "failed": 0}
