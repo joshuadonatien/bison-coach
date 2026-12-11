@@ -48,5 +48,7 @@ def read_token(action: str, token: str) -> str | None:
 
 
 def make_link(action: str, key: str) -> str:
-    base = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/")
+    # PUBLIC_BASE_URL if set; else the address Render gives every web service; else local.
+    base = (os.getenv("PUBLIC_BASE_URL") or os.getenv("RENDER_EXTERNAL_URL")
+            or "http://localhost:8000").rstrip("/")
     return f"{base}/email/{action}?t={make_token(action, key)}"

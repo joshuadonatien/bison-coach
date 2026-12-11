@@ -1,8 +1,10 @@
 import time
+from html import escape as html_escape
+from urllib.parse import quote
 from xml.sax.saxutils import escape
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
@@ -16,8 +18,8 @@ from .recommender import recommend
 from .replies import CONFIRM_PROMPT, handle_reply
 from .security import require_admin, verify_twilio
 from .signup import (
-    CONFIRM_COOLDOWN_SECONDS, STATIC, action_page, form_page, normalize_email, result_page,
-    signup_limiter,
+    CONFIRM_COOLDOWN_SECONDS, STATIC, action_page, demo_limiter, form_page, is_demo_email,
+    normalize_email, result_page, signup_limiter,
 )
 
 app = FastAPI(title="Bison Coach")
@@ -30,6 +32,16 @@ def health() -> dict:
     return {"status": "ok"}
 
 
+def _deliver_email(student: Student, msg: Message) -> None:
+    """Send an email, unless it's a demo address: then keep it for the Demo inbox page."""
+    if is_demo_email(student.email):
+        student.demo_inbox.append({"subject": msg.subject, "html": msg.html, "at": time.time()})
+        student.demo_inbox = student.demo_inbox[-20:]  # keep the latest 20
+        print(f"[DEMO EMAIL to {msg.to}] ({msg.subject})", flush=True)
+    else:
+        email_sender.send(msg)
+
+
 def _maybe_send_confirmation(student: Student) -> None:
     """Send the "please confirm" message (email link or "reply YES" text), at most once
     per cooldown period per person."""
@@ -39,7 +51,7 @@ def _maybe_send_confirmation(student: Student) -> None:
     if student.confirm_sent_at and now - student.confirm_sent_at < CONFIRM_COOLDOWN_SECONDS:
         return
     if student.email:
-        email_sender.send(confirmation_email(student))
+        _deliver_email(student, confirmation_email(student))
     else:
         sender.send(Message(to=student.phone, body=CONFIRM_PROMPT))
     student.confirm_sent_at = now
@@ -87,8 +99,13 @@ def signup_form() -> str:
     return form_page()
 
 
-def _page(title: str, message: str, status: int = 200) -> HTMLResponse:
-    return HTMLResponse(result_page(title, message), status_code=status)
+def _page(title: str, message: str, status: int = 200,
+          link: tuple[str, str] | None = None) -> HTMLResponse:
+    return HTMLResponse(result_page(title, message, link), status_code=status)
+
+
+def _inbox_url(email: str) -> str:
+    return "/demo/inbox?email=" + quote(email)
 
 
 @app.post("/signup", response_class=HTMLResponse)
@@ -108,11 +125,12 @@ def signup_submit(
         # A bot filled the hidden field. Pretend it worked so it doesn't adapt; do nothing.
         return _page("Thanks!", SIGNUP_DONE)
     ip = request.client.host if request.client else "unknown"
-    if not signup_limiter.allow(ip):
+    clean_email = normalize_email(email)
+    limiter = demo_limiter if is_demo_email(clean_email) else signup_limiter
+    if not limiter.allow(ip):
         return _page("Slow down", "Too many sign-ups from this network. Try again in an hour.", 429)
     if consent != "yes" or age_confirm != "yes":
         return _page("Almost there", "Please confirm you're 18+ and agree to receive emails.", 400)
-    clean_email = normalize_email(email)
     if not clean_email:
         return _page("Check your email", "Please enter a valid email address.", 400)
     clean_name = name.strip()[:40]
@@ -126,6 +144,10 @@ def signup_submit(
     except (ValidationError, ValueError):
         return _page("Something's off", "Please use the options on the form.", 400)
     _register(student, update_existing=False)
+    if is_demo_email(clean_email):
+        return _page("Demo: check the demo inbox",
+                     "This is a demo address, so the confirmation email went to the site's demo inbox.",
+                     link=("Open demo inbox", _inbox_url(clean_email)))
     # Same message whether or not the address was already signed up, so the page can't be
     # used to find out who uses Bison Coach.
     return _page("Thanks!", SIGNUP_DONE)
@@ -136,7 +158,7 @@ def _send_tip(student: Student) -> Message:
     rec = recommend(student)
     if student.email:
         msg = tip_email(student, rec)
-        email_sender.send(msg)
+        _deliver_email(student, msg)
     else:
         msg = Message(to=student.phone, body=write_message(student, rec))
         sender.send(msg)
@@ -197,9 +219,50 @@ def email_link_submit(action: str, t: str = Form("")) -> HTMLResponse:
         return _page("Link not valid", "This link is broken or expired. Try signing up again.", 400)
     student.opted_in = action == "confirm"
     store.save(student)
+    if is_demo_email(student.email):
+        title = "You're in!" if student.opted_in else "Unsubscribed"
+        return _page(title, "Demo account updated.", link=("Back to demo inbox", _inbox_url(student.email)))
     if student.opted_in:
         return _page("You're in!", "Your first Bison Coach tip comes with the next daily email.")
     return _page("Unsubscribed", "You won't get any more Bison Coach emails. You can sign up again any time.")
+
+
+# ---------- demo inbox (only for @demo.example.com addresses) ----------
+
+def _demo_student(email: str) -> Student | None:
+    email = normalize_email(email) or ""
+    return store.get(email) if is_demo_email(email) else None
+
+
+@app.get("/demo/inbox", response_class=HTMLResponse)
+def demo_inbox(email: str = "") -> HTMLResponse:
+    student = _demo_student(email)
+    if not student:
+        return _page("Demo inbox", "Start a demo from the sign-up page: press \"Try the demo\", "
+                     "then Sign up. Your demo inbox opens after that.", link=("Go to sign-up", "/"))
+    mails = "".join(
+        # These emails were built by our own templates (user input already escaped there).
+        f'<div class="mail"><h3>{html_escape(m["subject"] or "")}</h3>{m["html"] or ""}</div>'
+        for m in reversed(student.demo_inbox)
+    ) or "<p>No emails yet.</p>"
+    if student.opted_in:
+        action = (f'<form method="post" action="/demo/send-tip"><input type="hidden" name="email" '
+                  f'value="{html_escape(student.email)}"><button type="submit">Send today\'s tip</button></form>')
+    else:
+        action = '<p class="demo-note">Open the confirmation email below and press its button first.</p>'
+    page = (STATIC / "inbox.html").read_text()
+    page = page.replace("{{email}}", html_escape(student.email)).replace("{{action}}", action)
+    return HTMLResponse(page.replace("{{mails}}", mails))
+
+
+@app.post("/demo/send-tip")
+def demo_send_tip(email: str = Form("")) -> Response:
+    """Demo-only stand-in for the admin daily send: just this one demo account."""
+    student = _demo_student(email)
+    if not student or not student.opted_in:
+        return _page("Demo inbox", "That demo account isn't confirmed yet.", 400, ("Go to sign-up", "/"))
+    _send_tip(student)
+    return RedirectResponse(_inbox_url(student.email), status_code=303)
 
 
 def _twiml(reply: str) -> Response:

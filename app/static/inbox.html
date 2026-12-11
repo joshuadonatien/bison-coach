@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Bison Coach – Demo inbox</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Bison Coach</h1>
+    <nav><a href="/">Sign up</a><a href="/demo/inbox">Demo inbox</a></nav>
+  </header>
+  <main>
+    <div class="card">
+      <h2>Demo inbox</h2>
+      <p class="demo-note">Emails to <b>{{email}}</b>. This is a pretend address for demos: these
+      emails are shown here instead of being sent. Real sign-ups get real email.</p>
+      {{action}}
+      {{mails}}
+    </div>
+    <footer class="fine">A Howard University student class project. Not an official university service.</footer>
+  </main>
+</body>
+</html>

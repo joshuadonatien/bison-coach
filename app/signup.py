@@ -53,18 +53,32 @@ class RateLimiter:
 
 
 signup_limiter = RateLimiter(SIGNUPS_PER_IP_PER_HOUR, 60 * 60)
+# Demo sign-ups get a looser limit so you can do several practice takes.
+demo_limiter = RateLimiter(30, 60 * 60)
+
+# example.com is reserved for examples (RFC 2606): no real person can own these addresses.
+DEMO_DOMAIN = "demo.example.com"
+
+
+def is_demo_email(email: str | None) -> bool:
+    return bool(email) and email.endswith("@" + DEMO_DOMAIN)
 
 
 def form_page() -> str:
     return (STATIC / "signup.html").read_text()
 
 
-def result_page(title: str, message: str) -> str:
-    """Small page shown after submitting. We escape text so nothing can inject HTML."""
+def result_page(title: str, message: str, link: tuple[str, str] | None = None) -> str:
+    """Small page shown after submitting. We escape text so nothing can inject HTML.
+    `link` = (button text, url) for an optional big button."""
+    extra = ""
+    if link:
+        extra = f'<p><a class="btn" href="{escape(link[1])}">{escape(link[0])}</a></p>'
     return (
         (STATIC / "result.html").read_text()
         .replace("{{title}}", escape(title))
         .replace("{{message}}", escape(message))
+        .replace("{{extra}}", extra)
     )
 
 

@@ -10,9 +10,13 @@
   <header>
     <h1>Bison Coach</h1>
     <p>One email a day: a café meal pick and a Burr Gym workout. No app.</p>
+    <nav><a href="/">Sign up</a><a id="inbox-link" href="/demo/inbox">Demo inbox</a></nav>
   </header>
   <main>
-    <form class="card" method="post" action="/signup">
+    <form class="card" id="signup" method="post" action="/signup">
+      <button type="button" class="secondary" id="demo-fill">Try the demo (fills in a pretend student)</button>
+      <p class="fine">The demo uses a made-up @demo.example.com address; its emails appear in the
+      site's Demo inbox instead of being sent.</p>
       <label for="name">First name</label>
       <input id="name" name="name" type="text" maxlength="40" required autocomplete="given-name">
 
@@ -68,5 +72,32 @@
     </form>
     <footer class="fine">A Howard University student class project. Not an official university service.</footer>
   </main>
+  <script>
+    // "Try the demo": fill the form with a pretend student and a fresh demo address.
+    const form = document.getElementById("signup");
+    const inboxLink = document.getElementById("inbox-link");
+    const remember = (email) => {
+      inboxLink.href = "/demo/inbox?email=" + encodeURIComponent(email);
+      try { localStorage.setItem("bisonDemoEmail", email); } catch (e) {}
+    };
+    try {
+      const saved = localStorage.getItem("bisonDemoEmail");
+      if (saved) inboxLink.href = "/demo/inbox?email=" + encodeURIComponent(saved);
+    } catch (e) {}
+    document.getElementById("demo-fill").addEventListener("click", () => {
+      const id = Math.random().toString(36).slice(2, 8);
+      const email = "demo-" + id + "@demo.example.com";
+      form.name.value = "Demo Student";
+      form.email.value = email;
+      form.goal.value = "muscle";
+      form.level.value = "beginner";
+      form.minutes_available.value = "30";
+      form.vegetarian.checked = false;
+      form.age_confirm.checked = true;
+      form.consent.checked = true;
+      remember(email);
+      form.querySelector("button[type=submit]").scrollIntoView({behavior: "smooth", block: "center"});
+    });
+  </script>
 </body>
 </html>

@@ -30,7 +30,7 @@ def _public_url(request: Request) -> str:
     """The exact URL Twilio called. Behind ngrok or a cloud host the app may see
     http://internal-host/... while Twilio signed https://public-host/..., so set
     PUBLIC_BASE_URL (e.g. https://abc123.ngrok.app) to the address Twilio uses."""
-    base = os.getenv("PUBLIC_BASE_URL")
+    base = os.getenv("PUBLIC_BASE_URL") or os.getenv("RENDER_EXTERNAL_URL")
     if not base:
         return str(request.url)
     url = base.rstrip("/") + request.url.path

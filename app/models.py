@@ -26,6 +26,9 @@ class Student(BaseModel):
     # When we last texted the "reply YES" prompt (Unix time), so the public sign-up form
     # can't be used to text the same number over and over.
     confirm_sent_at: Optional[float] = None
+    # Demo accounts only (@demo.example.com): emails are kept here and shown on the
+    # site's Demo inbox page instead of being sent anywhere.
+    demo_inbox: list[dict] = []
 
     @model_validator(mode="after")
     def _needs_a_contact(self) -> "Student":
